@@ -1,0 +1,7 @@
+- id: ghostglyph
+  name: ghostglyph
+  description: Find invisible and deceptive Unicode (bidi controls, tag characters, zero-width characters, homoglyphs).
+  entry: ghostglyph
+  language: python
+  types: [text]
+  require_serial: false
