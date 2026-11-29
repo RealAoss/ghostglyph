@@ -30,3 +30,11 @@ jobs:
         run: python -m ghostglyph --severity info --exclude bench/blind.py .
       - name: Run the development corpus
         run: python bench/run.py
+      - name: Install and run from outside the source tree
+        shell: bash
+        run: |
+          python -m pip install .
+          cd "$RUNNER_TEMP"
+          python -c "import ghostglyph; assert 'site-packages' in ghostglyph.__file__, ghostglyph.__file__; print(ghostglyph.__version__)"
+          ghostglyph --help > /dev/null
+          ghostglyph --version
