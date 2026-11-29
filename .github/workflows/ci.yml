@@ -24,7 +24,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run tests
         run: python -m unittest discover -s tests -v
+      # bench/blind.py is kept exactly as its independent author wrote it; one
+      # of its legitimate samples is a punycode URL, reported at info level.
       - name: Run ghostglyph on its own repository
-        run: python -m ghostglyph --severity info .
+        run: python -m ghostglyph --severity info --exclude bench/blind.py .
       - name: Run the development corpus
         run: python bench/run.py
