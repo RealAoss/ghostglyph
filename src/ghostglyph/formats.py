@@ -1,12 +1,23 @@
-"""Output formats. Every format produces ASCII-only text."""
+"""Output formats.
+
+Every format produces ASCII-only text, except that ``--format github``
+keeps non-ASCII letters in the ``file=`` path so that GitHub can attach the
+annotation to the file.
+"""
 
 from __future__ import annotations
 
 import json
+import unicodedata
 from urllib.parse import quote
 
 from ._version import __version__
-from .chars import safe_text, unicode_version
+from .chars import (
+    INVISIBLE_FILLERS,
+    is_variation_selector,
+    safe_text,
+    unicode_version,
+)
 from .rules import RULES
 
 HOMEPAGE = "https://github.com/RealAoss/ghostglyph"
@@ -114,12 +125,47 @@ def _escape_property(text: str) -> str:
     return _escape_data(text).replace(":", "%3A").replace(",", "%2C")
 
 
+def _github_path(path: str) -> str:
+    """The ``file=`` value of an annotation.
+
+    GitHub matches it against the repository's real paths, so ordinary
+    characters of any script (letters, combining marks, digits, punctuation,
+    symbols, the plain space) are kept as they are: ``docs/<Hebrew>.md``
+    must stay attachable to that file.
+
+    Characters that are themselves what ghostglyph warns about (bidi
+    controls, zero-width and other format characters, controls, unusual
+    whitespace, invisible fillers, variation selectors, tag characters,
+    private-use, unassigned code points and lone surrogates) are written as
+    ``<U+XXXX>`` instead. Printing them raw would let a crafted file name
+    reorder or hide parts of the annotation in the log and the UI. The
+    price is that such an annotation may no longer attach to its file; it
+    is still shown, and the file name is reported in a readable form. This
+    trade-off favours safety for a file name that is already suspicious.
+    """
+    out = []
+    for ch in path:
+        cp = ord(ch)
+        visible = (
+            ch == " "
+            or (unicodedata.category(ch)[0] in "LMNPS"
+                and cp not in INVISIBLE_FILLERS
+                and not is_variation_selector(cp))
+        )
+        out.append(ch if visible else f"<U+{cp:04X}>")
+    return "".join(out)
+
+
 def format_github(findings) -> str:
-    """GitHub Actions workflow commands, one annotation per finding."""
+    """GitHub Actions workflow commands, one annotation per finding.
+
+    Messages are ASCII. The ``file=`` value keeps the real path (see
+    :func:`_github_path`), so it may contain non-ASCII letters.
+    """
     lines = []
     for f in findings:
         title = _escape_property(f"{f.rule} {f.name}")
-        path = _escape_property(safe_text(_path(f)))
+        path = _escape_property(_github_path(_path(f)))
         lines.append(
             f"::{_GITHUB_COMMAND[f.severity]} file={path},line={f.line},"
             f"col={f.column},title={title}::{_escape_data(f.full_message)}")

@@ -142,10 +142,13 @@ gitignore:
 vendor/
 # a pattern with a slash is matched from the scan root
 docs/legacy
+# a leading slash anchors a single name to the scan root
+/build
 ```
 
 A trailing slash restricts a pattern to directories. `*`, `?` and `[...]`
-work as in Python's `fnmatch`. There is no negation.
+work as in Python's `fnmatch`. There is no negation. Backslashes are read
+as slashes. `--exclude PATTERN` takes exactly the same syntax.
 
 A single line can be exempted with a comment on that line:
 
@@ -154,7 +157,10 @@ label = load_icon()  # ghostglyph: ignore[GG051]
 ```
 
 `ghostglyph: ignore` without a list suppresses every rule on the line. The
-list takes rule IDs or rule names. Suppression comments are visible ASCII
+list takes rule IDs or rule names, separated by commas; a space before the
+`[` is allowed (`ghostglyph: ignore [GG051]`). `ignore` must be a whole
+word: `ghostglyph: ignored` or `ghostglyph: ignore-later` suppresses
+nothing, and neither does a list without its closing `]`. Suppression comments are visible ASCII
 and can be reviewed like any other change, but they can also be added by
 whoever added the hidden character; `--no-inline-ignore` disables them, for
 example in a periodic audit.
@@ -169,7 +175,9 @@ writes a copy with the reported invisible characters removed and the
 reported unusual whitespace replaced by a plain space (or a newline for
 U+2028, U+2029 and U+0085). The output is UTF-8. ghostglyph never edits a
 file in place and refuses to write to a path that already exists. Only
-findings at or above `--severity` are acted on. Homoglyphs, hostnames,
+findings at or above `--severity` are acted on, except that invalid bytes
+and lone surrogates are always dropped, because they cannot be written as
+UTF-8. Homoglyphs, hostnames,
 private-use and unassigned code points are not changed, because there is no
 mechanical fix; they are counted in the summary line. Review the result
 before using it: removing a character can change meaning.
@@ -261,7 +269,9 @@ jobs:
 ```
 
 `--format github` prints one annotation per finding, which GitHub attaches
-to the changed lines. `--format sarif` produces a SARIF 2.1.0 document for
+to the changed lines. The file name is given as it is (non-ASCII letters
+included) so that the annotation finds its file; only invisible, bidi and
+other suspicious characters in a file name are written as `<U+XXXX>`. `--format sarif` produces a SARIF 2.1.0 document for
 tools that consume that format.
 
 ## Unicode version

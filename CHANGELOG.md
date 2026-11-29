@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.1 - 2026-11-29
+
+Bug fixes.
+
+- `--strip-out` no longer crashes with `UnicodeEncodeError` on a lone
+  surrogate (for example in a UTF-16 file) when GG054 was suppressed or
+  ignored: lone surrogates and invalid bytes are now always dropped. The
+  output is fully encoded before the file is created, so a failure can no
+  longer leave an empty file behind.
+- A leading `/` in an ignore pattern (`/build`) now anchors it to the scan
+  root instead of being discarded, as documented for patterns with a slash.
+- `--exclude` patterns are parsed like `.ghostglyphignore` lines;
+  backslashes (`docs\legacy`) now work.
+- `--format github` keeps non-ASCII letters in the `file=` path, so
+  annotations attach to files such as `docs/<Hebrew name>.md`. Only
+  invisible, bidi and other suspicious characters in a path are written as
+  `<U+XXXX>`; messages are unchanged.
+- A UTF-8 byte order mark at the start of a file no longer counts as a
+  column: line 1 columns are the same with and without it.
+- Inline suppression: `ghostglyph: ignore [GG051]` (space before the
+  bracket) now suppresses only the listed rules, and `ghostglyph: ignored`,
+  `ghostglyph: ignore-later` or an unclosed list no longer suppress every
+  rule on the line.
+
 ## 0.1.0 - 2026-11-24
 
 First version.

@@ -231,6 +231,32 @@ class StructuredFormatTests(CliCase):
         _, out, _ = run(self.path("a,b.py"), "--format", "github")
         self.assertIn("a%2Cb.py,line=1,col=2", out)
 
+    def test_github_keeps_non_ascii_path(self):
+        # Regression (0.1.1): "docs/<Hebrew>.md" became "docs/<U+05E9>...".
+        from ghostglyph import scan_text
+        from ghostglyph.formats import format_github
+        hebrew = "".join(map(chr, (0x05E9, 0x05DC, 0x05D5, 0x05DD)))
+        rlo, zwsp = chr(0x202E), chr(0x200B)
+        findings = scan_text("x" + rlo, filename="docs/" + hebrew + ".md")
+        out = format_github(findings)
+        self.assertIn("file=docs/" + hebrew + ".md,line=1,col=2,", out)
+        self.assertIn("<U+202E RLO>", out)
+        self.assertNotIn(rlo, out)
+        # Workflow-command escaping still applies to the path.
+        findings = scan_text("x" + rlo, filename="a%b:c,d.md")
+        self.assertIn("file=a%25b%3Ac%2Cd.md,", format_github(findings))
+        # Bidi controls and invisible characters in a path stay visible.
+        name = "x" + rlo + "y" + zwsp + "z.md"
+        out = format_github(scan_text("x" + rlo, filename=name))
+        self.assertIn("file=x<U+202E>y<U+200B>z.md,", out)
+        self.assertNotIn(rlo, out)
+        self.assertNotIn(zwsp, out)
+        # Through the CLI, with a real file.
+        write(self.path(hebrew + ".py"), "a" + zwsp + "b\n")
+        code, out, _ = run(self.path(hebrew + ".py"), "--format", "github")
+        self.assertEqual(code, 1)
+        self.assertIn(hebrew + ".py,line=1,col=2,", out)
+
 
 class OptionTests(CliCase):
     def test_severity_threshold(self):
@@ -348,6 +374,38 @@ class DiscoveryTests(CliCase):
         _, out, _ = run(self.tmp, "--exclude", "b.py")
         self.assertEqual(len(out.splitlines()), 1)
         self.assertIn("a.py", out)
+
+    def test_exclude_option_is_parsed_like_ignore_file(self):
+        # Regression (0.1.1): backslashes in --exclude were not converted.
+        write(self.path("docs", "legacy", "a.py"), self.BAD)
+        write(self.path("keep.py"), self.BAD)
+        for pattern in ("docs/legacy", "docs\\legacy", "  docs\\legacy\\  "):
+            with self.subTest(pattern=pattern):
+                cwd = os.getcwd()
+                os.chdir(self.tmp)
+                try:
+                    _, out, _ = run(".", "--exclude", pattern)
+                finally:
+                    os.chdir(cwd)
+                self.assertEqual(out.splitlines(), ["keep.py:1:2: error "
+                                 "GG030 zero-width: Zero-width character "
+                                 "inside an identifier-like token: "
+                                 "<U+200B ZWSP>"])
+
+    def test_leading_slash_anchors_pattern(self):
+        # Regression (0.1.1): the leading "/" of "/build" was discarded.
+        from ghostglyph.files import is_ignored
+        self.assertFalse(is_ignored("src/build/x.py", False, ["/build"]))
+        self.assertTrue(is_ignored("build/x.py", False, ["/build"]))
+        self.assertTrue(is_ignored("build", True, ["/build/"]))
+        self.assertFalse(is_ignored("build", False, ["/build/"]))
+        self.assertTrue(is_ignored("src/build/x.py", False, ["build"]))
+        write(self.path("build", "x.py"), self.BAD)
+        write(self.path("src", "build", "x.py"), self.BAD)
+        write(self.path(".ghostglyphignore"), "/build\n")
+        _, out, _ = run(self.tmp)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertIn("src/build/x.py:1:2", out)
 
     def test_skips_git_binary_and_large_files(self):
         write(self.path(".git", "config"), self.BAD)
@@ -485,6 +543,39 @@ class StripOutTests(CliCase):
         run(self.path("in.c"), "--strip-out", target)
         with open(target, "rb") as handle:
             self.assertEqual(handle.read(), b"ab\n")
+
+    def test_lone_surrogate_when_gg054_not_reported(self):
+        # Regression (0.1.1): UnicodeEncodeError and a stray 0-byte file
+        # when the lone surrogate was suppressed or GG054 was ignored.
+        data = (b"\xff\xfe" + "s = '".encode("utf-16-le") + b"\x00\xd8"
+                + "'  # ghostglyph: ignore\n".encode("utf-16-le"))
+        with open(self.path("u16.txt"), "wb") as handle:
+            handle.write(data)
+        for n, extra in enumerate(([], ["--ignore", "GG054"],
+                                   ["--no-inline-ignore"])):
+            with self.subTest(extra=extra):
+                target = self.path(f"out{n}.txt")
+                code, _, err = run(self.path("u16.txt"), "--strip-out",
+                                   target, *extra)
+                self.assertNotIn("Traceback", err)
+                self.assertIn(code, (0, 1))
+                with open(target, "rb") as handle:
+                    self.assertEqual(handle.read(),
+                                     b"s = ''  # ghostglyph: ignore\n")
+
+    def test_failed_encoding_leaves_no_file(self):
+        source = write(self.path("in.py"), "x = 1\n")
+        target = self.path("out.py")
+        with mock.patch("ghostglyph.cli.strip_report",
+                        return_value=("a" + chr(0xD800), 0, 0, 0)):
+            code, _, err = run(source, "--strip-out", target)
+        self.assertEqual(code, 2)
+        self.assertIn("nothing written", err)
+        self.assertFalse(os.path.lexists(target))
+        code, _, _ = run(source, "--strip-out", target)
+        self.assertEqual(code, 0)
+        with open(target, "rb") as handle:
+            self.assertEqual(handle.read(), b"x = 1\n")
 
     def test_respects_severity_threshold(self):
         source = write(self.path("in.md"), "Bonjour\u00a0!\n")

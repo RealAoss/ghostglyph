@@ -119,7 +119,12 @@ def profile_for(filename: str | None) -> str:
 _LINE_END = re.compile(r"\r\n|\n|\r")
 _INTERESTING = re.compile(r"[^\t\x20-\x7e]")
 _LETTER_RUN = re.compile(r"[^\W\d_]+")
-_SUPPRESS = re.compile(r"ghostglyph:\s*ignore(?:\[([^\]]*)\])?")
+# ``ignore`` must be a whole word (not ``ignored`` or ``ignore-later``); an
+# optional rule list in brackets may follow, with or without a space.
+_SUPPRESS = re.compile(r"ghostglyph:\s*ignore(?![\w-])(?:\s*\[([^\]]*)\])?")
+# A ``[`` after ``ignore`` that is never closed: a broken rule list, which
+# must not silently turn into a bare ``ignore`` of every rule.
+_UNCLOSED_LIST = re.compile(r"\s*\[")
 _URL = re.compile(
     r"[A-Za-z][A-Za-z0-9+.\-]{1,15}://([^\s/?#\"'<>\\()\[\]{}`|]+)"
 )
@@ -161,6 +166,10 @@ class _Scan:
         self.from_bytes = from_bytes
         self.out: list[Finding] = []
         self.suppressed: dict[int, set[str] | None] = {}
+        # A byte order mark at the start of the text is not shown by editors,
+        # so it must not count as a column: line 1 columns are shifted back
+        # by one (offsets still index the text as given).
+        self.bom_shift = 1 if text.startswith(chr(C.BOM)) else 0
 
     # -- helpers -------------------------------------------------------------
 
@@ -172,7 +181,7 @@ class _Scan:
             name=RULES[rule].name,
             severity=severity,
             line=lineno,
-            column=col0 + 1,
+            column=col0 + 1 - (self.bom_shift if lineno == 1 else 0),
             codepoints=cps,
             message=message,
             rendering=C.render(cps) if rendering is None else rendering,
@@ -217,7 +226,9 @@ class _Scan:
             match = _SUPPRESS.search(line)
             if match:
                 listed = match.group(1)
-                if listed is None:
+                if listed is None and _UNCLOSED_LIST.match(line, match.end()):
+                    pass  # "ignore [GG051" without "]": suppress nothing
+                elif listed is None:
                     self.suppressed[lineno] = None
                 else:
                     self.suppressed[lineno] = {
@@ -874,13 +885,14 @@ def strip_report(text: str, findings) -> tuple[str, int, int, int]:
     whitespace characters replaced, and findings that cannot be fixed
     mechanically (homoglyphs, hostnames, private-use and unassigned code
     points) and were left alone.
+
+    Lone surrogates (invalid bytes or unpaired UTF-16 halves) are always
+    removed, whether or not they were reported, so that the result can be
+    encoded as UTF-8.
     """
     actions: dict[int, str] = {}
     untouched = 0
-    drop_surrogates = False
     for finding in findings:
-        if finding.rule == "GG054":
-            drop_surrogates = True
         if finding.rule in _REMOVE_RULES:
             for offset in range(finding.offset,
                                 finding.offset + finding.length):
@@ -895,7 +907,7 @@ def strip_report(text: str, findings) -> tuple[str, int, int, int]:
     removed = replaced = 0
     for offset, ch in enumerate(text):
         action = actions.get(offset)
-        if action is None and drop_surrogates and "\ud800" <= ch <= "\udfff":
+        if action is None and 0xD800 <= ord(ch) <= 0xDFFF:
             action = ""
         if action is None:
             out.append(ch)

@@ -14,6 +14,7 @@ from .files import (
     display_path,
     iter_files,
     load_ignore_file,
+    parse_ignore_lines,
     read_for_scan,
 )
 from .formats import (
@@ -105,6 +106,22 @@ def _error(message: str) -> int:
     return EXIT_ERROR
 
 
+def _print_output(output: str) -> None:
+    """Print a report. Only ``--format github`` can contain non-ASCII (real
+    file names); if standard output cannot encode it, write UTF-8 bytes,
+    which is what the GitHub Actions runner reads."""
+    try:
+        print(output)
+    except UnicodeEncodeError:
+        buffer = getattr(sys.stdout, "buffer", None)
+        if buffer is None:
+            print(output.encode("ascii", "backslashreplace").decode("ascii"))
+            return
+        sys.stdout.flush()
+        buffer.write((output + "\n").encode("utf-8", "backslashreplace"))
+        buffer.flush()
+
+
 def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -153,7 +170,10 @@ def main(argv=None) -> int:
         scanned = 1
         strip_source = (decode_bytes(data)[0], result)
     else:
-        patterns = load_ignore_file(IGNORE_FILE) + list(args.exclude)
+        # --exclude takes the same syntax as an ignore-file line, so it goes
+        # through the same parsing (backslashes become slashes).
+        patterns = (load_ignore_file(IGNORE_FILE)
+                    + parse_ignore_lines(args.exclude))
         for root in args.paths or ["."]:
             if not os.path.exists(root):
                 _error(f"no such file or directory: {safe_text(root)}")
@@ -186,7 +206,7 @@ def main(argv=None) -> int:
     else:
         output = format_text(findings)
     if output:
-        print(output)
+        _print_output(output)
 
     if args.show_skipped:
         for shown, reason in skipped:
@@ -207,9 +227,17 @@ def main(argv=None) -> int:
         else:
             text, result = strip_source
             cleaned, removed, replaced, untouched = strip_report(text, result)
+            # Encode before the file exists, so that a failure can never
+            # leave an empty or partial output file behind.
+            try:
+                payload = cleaned.encode("utf-8")
+            except UnicodeEncodeError as exc:
+                return _error(f"--strip-out: cannot encode the cleaned text "
+                              f"as UTF-8 ({safe_text(str(exc))}); nothing "
+                              "written")
             try:
                 with open(args.strip_out, "xb") as handle:
-                    handle.write(cleaned.encode("utf-8", "surrogateescape"))
+                    handle.write(payload)
             except FileExistsError:
                 return _error("refusing to overwrite existing file: "
                               + safe_text(args.strip_out))

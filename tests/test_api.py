@@ -178,6 +178,32 @@ class OptionTests(unittest.TestCase):
         two = "# ghostglyph: ignore[GG030]\nx = 'a\u200bb'\n"
         self.assertEqual([f.line for f in scan_text(two)], [2])
 
+    def test_suppression_syntax_is_strict(self):
+        # Regression (0.1.1): "ignore [GG051]" and "ignored-later" were read
+        # as a bare "ignore" that silences every rule.
+        bad = "x = 1" + chr(0x202E) + "  # "
+        cases = {
+            "ghostglyph: ignore [GG051]": ["GG001"],
+            "ghostglyph: ignore  [GG051, GG030]": ["GG001"],
+            "ghostglyph: ignore [GG001]": [],
+            "ghostglyph:ignore [bidi-unbalanced]": [],
+            "ghostglyph: ignored-later": ["GG001"],
+            "ghostglyph: ignored": ["GG001"],
+            "ghostglyph: ignore-next-line": ["GG001"],
+            "ghostglyph: ignores": ["GG001"],
+            "ghostglyph: ignore [GG001": ["GG001"],
+            "ghostglyph: ignore": [],
+            "ghostglyph: ignore.": [],
+            "ghostglyph: ignore -- reviewed": [],
+            "ghostglyph: ignore[GG001]": [],
+        }
+        for comment, expected in cases.items():
+            with self.subTest(comment=comment):
+                self.assertEqual(
+                    [f.rule for f in scan_text(bad + comment,
+                                               filename="a.py")],
+                    expected)
+
 
 class ProfileTests(unittest.TestCase):
     def test_profile_for(self):
@@ -231,6 +257,29 @@ class BytesTests(unittest.TestCase):
     def test_valid_utf8_and_bom(self):
         self.assertEqual(scan_bytes("\ufeffcaf\u00e9\n".encode("utf-8")), [])
         self.assertEqual(scan_bytes(b""), [])
+
+    def test_bom_does_not_shift_columns(self):
+        # Regression (0.1.1): with a UTF-8 BOM every line-1 column was one
+        # too high.
+        bom, rlo, zwsp = chr(0xFEFF), chr(0x202E), chr(0x200B)
+        text = "x = 1" + rlo + "\na" + zwsp + "b\n"
+
+        def where(findings):
+            return [(f.rule, f.line, f.column) for f in findings]
+
+        expected = [("GG001", 1, 6), ("GG030", 2, 2)]
+        self.assertEqual(where(scan_bytes(text.encode("utf-8"))), expected)
+        self.assertEqual(where(scan_bytes(b"\xef\xbb\xbf"
+                                          + text.encode("utf-8"))), expected)
+        self.assertEqual(where(scan_bytes(text.encode("utf-16"))), expected)
+        self.assertEqual(where(scan_text(bom + text)), expected)
+        # Offsets still index the text as given, so strip_text works.
+        findings = scan_text(bom + text)
+        self.assertEqual(strip_text(bom + text, findings),
+                         bom + "x = 1\nab\n")
+        # A zero-width character right after the BOM is in column 1.
+        (finding,) = scan_text(bom + zwsp + "a")
+        self.assertEqual((finding.line, finding.column), (1, 1))
 
     def test_utf16_with_bom_is_decoded(self):
         data = "a\u200bb = 1\n".encode("utf-16")

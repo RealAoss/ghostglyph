@@ -51,8 +51,9 @@ def is_ignored(rel_path: str, is_dir: bool, patterns) -> bool:
 
     * a pattern without ``/`` matches any single path component
       (``*.min.js``, ``vendor``);
-    * a pattern containing ``/`` is matched against the path from the scan
-      root and against each of its leading directories (``docs/legacy``);
+    * a pattern containing ``/`` (other than a trailing one) is anchored:
+      it is matched against the path from the scan root and against each
+      of its leading directories (``docs/legacy``, ``/build``);
     * a trailing ``/`` restricts the pattern to directories;
     * ``*``, ``?`` and ``[...]`` work as in :mod:`fnmatch` (``*`` also
       matches ``/``); there is no negation.
@@ -62,10 +63,13 @@ def is_ignored(rel_path: str, is_dir: bool, patterns) -> bool:
         return False
     for raw in patterns:
         dir_only = raw.endswith("/")
+        # A leading "/" anchors the pattern to the scan root, like any other
+        # slash that is not at the end.
+        anchored = "/" in raw.rstrip("/")
         pattern = raw.strip("/")
         if not pattern:
             continue
-        if "/" in pattern:
+        if anchored:
             for count in range(1, len(parts) + 1):
                 if count == len(parts) and dir_only and not is_dir:
                     break
