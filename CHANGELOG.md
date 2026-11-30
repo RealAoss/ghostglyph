@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 - 2026-11-30
+
+Published on PyPI: `pip install ghostglyph`. No code changes; this release adds the
+workflow that builds the package and uploads it from GitHub releases.
+
 ## 0.1.1 - 2026-11-29
 
 Bug fixes.
