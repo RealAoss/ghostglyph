@@ -57,11 +57,11 @@ non-Latin script, and no-break spaces in prose.
 
 ## Install
 
-ghostglyph is installed from its Git repository:
+```
+pip install ghostglyph
+```
 
-```
-pip install git+https://github.com/RealAoss/ghostglyph
-```
+The latest development version: `pip install git+https://github.com/RealAoss/ghostglyph`.
 
 It needs Python 3.10 or newer and nothing else.
 
@@ -264,7 +264,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install git+https://github.com/RealAoss/ghostglyph
+      - run: pip install ghostglyph
       - run: ghostglyph --format github .
 ```
 
