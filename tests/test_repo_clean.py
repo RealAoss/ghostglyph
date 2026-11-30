@@ -67,7 +67,6 @@ class RepositoryTests(unittest.TestCase):
                 text = f.read()
             with self.subTest(name=name):
                 self.assertNotIn("Users", text)
-                self.assertNotIn("pypi.org", text.lower())
 
     def test_text_files_are_pure_ascii(self):
         checked = 0

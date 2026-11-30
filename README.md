@@ -1,5 +1,7 @@
 # ghostglyph
 
+[![PyPI](https://img.shields.io/pypi/v/ghostglyph)](https://pypi.org/project/ghostglyph/) [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/ghostglyph/) [![CI](https://github.com/RealAoss/ghostglyph/actions/workflows/ci.yml/badge.svg)](https://github.com/RealAoss/ghostglyph/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A linter that finds invisible and deceptive Unicode in source code,
 documentation, configuration and prompt files.
 
