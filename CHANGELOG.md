@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.3 - 2026-11-30
+
+Bug fixes.
+
+- SARIF output gives an absolute path as a `file:` URI
+  (`file:///C:/work/...`). The drive colon was percent-encoded
+  (`C%3A/work/...`), so SARIF viewers could not open the file. Relative
+  Windows paths now use forward slashes.
+- Ignore patterns apply the same way whether you scan a file or a folder
+  above it. With `sub/deep` in `.ghostglyphignore`, `ghostglyph sub` scanned
+  `sub/deep` although `ghostglyph sub/deep/b.py` skipped it.
+- A browser demo: https://realaoss.github.io/ghostglyph/demo/
+- Package metadata lists Python 3.10 to 3.14; CI tests all five.
+
 ## 0.1.2 - 2026-11-30
 
 Published on PyPI: `pip install ghostglyph`. No code changes; this release adds the

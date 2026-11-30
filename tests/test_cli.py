@@ -603,5 +603,38 @@ class ModuleEntryPointTests(unittest.TestCase):
                          "<U+202E RLO>")
 
 
+class SarifUriTests(unittest.TestCase):
+    def test_absolute_paths_become_file_uris(self):
+        from ghostglyph.formats import _sarif_uri
+        self.assertEqual(_sarif_uri("C:/Users/a b/x.py"), "file:///C:/Users/a%20b/x.py")
+        self.assertEqual(_sarif_uri("C:\\Users\\a b\\x.py"), "file:///C:/Users/a%20b/x.py")
+        self.assertEqual(_sarif_uri("/home/u/x y.py"), "file:///home/u/x%20y.py")
+
+    def test_relative_paths_stay_relative_with_forward_slashes(self):
+        from ghostglyph.formats import _sarif_uri
+        self.assertEqual(_sarif_uri("src/a b.py"), "src/a%20b.py")
+        self.assertEqual(_sarif_uri("src\\x.py"), "src/x.py")
+
+
+class IgnoreFromCurrentDirectoryTests(unittest.TestCase):
+    def test_same_decision_for_a_file_and_its_parent_directory(self):
+        import tempfile
+        from ghostglyph.files import iter_files
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "sub", "deep"))
+            for rel in ("sub/a.py", "sub/deep/b.py"):
+                with open(os.path.join(tmp, *rel.split("/")), "w") as handle:
+                    handle.write("x = 1\n")
+            old = os.getcwd()
+            os.chdir(tmp)
+            try:
+                patterns = ["sub/deep"]
+                self.assertEqual(list(iter_files(os.path.join("sub", "deep", "b.py"), patterns)), [])
+                found = [f.replace(os.sep, "/") for f in iter_files("sub", patterns)]
+                self.assertEqual(found, ["sub/a.py"])
+            finally:
+                os.chdir(old)
+
+
 if __name__ == "__main__":
     unittest.main()

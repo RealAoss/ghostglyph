@@ -104,16 +104,25 @@ def iter_files(root: str, patterns=()):
         yield root
         return
     patterns += load_ignore_file(os.path.join(root, IGNORE_FILE))
+    # For a relative root, a path is also matched as written from the current
+    # directory, as a single file is: with "sub/deep" ignored, scanning "sub"
+    # skips sub/deep just as scanning "sub/deep/b.py" does.
+    outer = "" if os.path.isabs(root) else display_path(root)
+    outer = "" if outer == "." else outer + "/"
+
+    def ignored(rel: str, is_dir: bool) -> bool:
+        return is_ignored(rel, is_dir, patterns) or bool(outer and is_ignored(outer + rel, is_dir, patterns))
+
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = os.path.relpath(dirpath, root).replace(os.sep, "/")
         prefix = "" if rel_dir == "." else rel_dir + "/"
         dirnames[:] = sorted(
             name for name in dirnames
             if name not in SKIP_DIRS
-            and not is_ignored(prefix + name, True, patterns)
+            and not ignored(prefix + name, True)
         )
         for name in sorted(filenames):
-            if not is_ignored(prefix + name, False, patterns):
+            if not ignored(prefix + name, False):
                 yield os.path.join(dirpath, name)
 
 

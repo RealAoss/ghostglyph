@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import unicodedata
+from pathlib import PurePosixPath, PureWindowsPath
 from urllib.parse import quote
 
 from ._version import __version__
@@ -28,6 +29,18 @@ _GITHUB_COMMAND = {"error": "error", "warning": "warning", "info": "notice"}
 
 def _path(finding) -> str:
     return finding.filename or "<text>"
+
+
+def _sarif_uri(path: str) -> str:
+    """A relative path as a relative URI; an absolute one as a file: URI.
+
+    Quoting ``C:/x`` as a relative reference gave ``C%3A/x``, which SARIF
+    viewers cannot resolve.
+    """
+    pure = PureWindowsPath(path) if ("\\" in path or path[1:3] == ":/") else PurePosixPath(path)
+    if pure.is_absolute():
+        return pure.as_uri()
+    return quote(path.replace("\\", "/"))
 
 
 def format_text(findings) -> str:
@@ -85,7 +98,7 @@ def to_sarif(findings) -> dict:
             "message": {"text": f.full_message},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": quote(_path(f))},
+                    "artifactLocation": {"uri": _sarif_uri(_path(f))},
                     "region": {
                         "startLine": f.line,
                         "startColumn": f.column,
